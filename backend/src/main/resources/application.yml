@@ -1,0 +1,16 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  config:
+    import: optional:file:.env[.properties]
+  application:
+    name: disciplineos-api
+  data:
+    mongodb:
+      uri: ${MONGODB_URI:mongodb://localhost:27017/disciplineos}
+      auto-index-creation: true
+
+app:
+  cors:
+    allowed-origin: ${FRONTEND_ORIGIN:http://localhost:5173,http://127.0.0.1:5173}
