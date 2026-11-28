@@ -39,14 +39,17 @@ export function statusFor(habit: Habit, date: string): HabitStatus | 'pending' |
   return habit.logs[date]?.status ?? 'pending'
 }
 
-export function habitCompletion(habit: Habit, start: string, end: string): { complete: number; scheduled: number; percent: number } {
-  const days = dateRange(start, end).filter(date => isScheduled(habit, date) && date <= localDate())
+export function habitCompletion(habit: Habit, start: string, end: string, asOf = localDate()): { complete: number; scheduled: number; percent: number } {
+  const days = dateRange(start, end).filter(date => isScheduled(habit, date) && date <= asOf)
   const complete = days.filter(date => habit.logs[date]?.status === 'completed').length
   return { complete, scheduled: days.length, percent: days.length ? Math.round((complete / days.length) * 100) : 0 }
 }
 
-export function streakFor(habit: Habit): { current: number; longest: number; total: number } {
-  const today = localDate()
+export function streakFor(habit: Habit, today = localDate()): { current: number; longest: number; total: number } {
+  if (habit.active === false) {
+    const history = streakFor({ ...habit, active: true }, today)
+    return { ...history, current: 0 }
+  }
   const start = habit.startDate
   if (start > today) return { current: 0, longest: 0, total: 0 }
   const dates = dateRange(start, today)
@@ -90,7 +93,7 @@ export function weeklyHabitPercent(habits: Habit[], end = localDate()): number {
   let scheduled = 0
   let complete = 0
   for (const habit of habits) {
-    const stats = habitCompletion(habit, start, end)
+    const stats = habitCompletion(habit, start, end, end)
     scheduled += stats.scheduled
     complete += stats.complete
   }
@@ -116,7 +119,7 @@ export function overallHabitRate(habits: Habit[], start: string, end: string): n
   let scheduled = 0
   let completed = 0
   for (const habit of habits) {
-    const stats = habitCompletion(habit, start, end)
+    const stats = habitCompletion(habit, start, end, end)
     scheduled += stats.scheduled
     completed += stats.complete
   }

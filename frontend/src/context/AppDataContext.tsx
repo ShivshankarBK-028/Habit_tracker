@@ -29,8 +29,9 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       const items = await profileApi.list()
       setProfiles(items)
       const preferred = localStorage.getItem(PROFILE_KEY)
-      const selected = items.some(item => item.id === preferred) ? preferred : null
+      const selected = items.some(item => item.id === preferred) ? preferred : items[0]?.id ?? null
       setActiveProfileId(selected)
+      if (selected) localStorage.setItem(PROFILE_KEY, selected)
       setError(null)
     } catch (e) { setError(message(e)); setProfiles([]) }
     finally { setLoading(false) }

@@ -10,6 +10,9 @@ import java.time.LocalDate;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.security.core.Authentication;
+import com.disciplineos.auth.UserAccount;
+import java.time.ZoneId;
 
 @RestController
 @RequestMapping("/api/profiles/{profileId}/tasks")
@@ -23,8 +26,8 @@ public class TaskController {
             @Positive Integer estimateMinutes,String parentTaskId,List<@Valid Subtask> subtasks) {}
     public record TaskOutput(String id,String profileId,String title,String description,String category,String priority,String status,LocalDate dueDate,Integer estimateMinutes,String parentTaskId,List<Subtask> subtasks,Instant createdAt,Instant updatedAt,Instant completedAt) {}
     public record StatusInput(@Pattern(regexp="(?i)PENDING|COMPLETED") String status){}
-    @GetMapping public List<TaskOutput> list(@PathVariable String profileId,@RequestParam(required=false) String status,@RequestParam(required=false) String priority,@RequestParam(required=false) String category,@RequestParam(required=false) LocalDate date,@RequestParam(required=false) LocalDate from,@RequestParam(required=false) LocalDate to,@RequestParam(required=false) Boolean overdue) {
-        LocalDate today=LocalDate.now();
+    @GetMapping public List<TaskOutput> list(@PathVariable String profileId,@RequestParam(required=false) String status,@RequestParam(required=false) String priority,@RequestParam(required=false) String category,@RequestParam(required=false) LocalDate date,@RequestParam(required=false) LocalDate from,@RequestParam(required=false) LocalDate to,@RequestParam(required=false) Boolean overdue,Authentication authentication) {
+        var account=(UserAccount)authentication.getPrincipal();LocalDate today=LocalDate.now(ZoneId.of(account.timezone()==null?"UTC":account.timezone()));
         return tasks.list(profileId).stream().filter(t->status==null||t.status().equalsIgnoreCase(status)).filter(t->priority==null||t.priority().equalsIgnoreCase(priority)).filter(t->category==null||t.category().equalsIgnoreCase(category)).filter(t->date==null||date.equals(t.dueDate())).filter(t->from==null||t.dueDate()!=null&&!t.dueDate().isBefore(from)).filter(t->to==null||t.dueDate()!=null&&!t.dueDate().isAfter(to)).filter(t->!Boolean.TRUE.equals(overdue)||"PENDING".equals(t.status())&&t.dueDate()!=null&&t.dueDate().isBefore(today)).map(TaskController::out).toList();
     }
     @PostMapping @ResponseStatus(HttpStatus.CREATED) public TaskOutput create(@PathVariable String profileId,@Valid @RequestBody TaskInput in){Instant now=Instant.now();String status=up(in.status(),"PENDING");return out(tasks.save(new TaskDocument(null,profileId,in.title().trim(),v(in.description()),up(in.category(),"PERSONAL"),up(in.priority(),"MEDIUM"),status,in.dueDate(),in.estimateMinutes(),in.parentTaskId(),subtasks(in.subtasks()),now,now,"COMPLETED".equals(status)?now:null)));}

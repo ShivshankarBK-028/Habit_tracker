@@ -1,146 +1,124 @@
 # DisciplineOS
 
-DisciplineOS is a small-group habit and task tracker. The React frontend and Java API run independently; the API stores profiles, habits, daily habit logs, and tasks in MongoDB. Profile selection is a workspace selector, not authentication. Anyone who can reach the API can select any profile, so do not store sensitive data or expose the service publicly.
+DisciplineOS is a small private productivity app for a friend group. It keeps the existing React UI and Java/MongoDB data model, with JWT login, friend progress summaries, and one shared text chat.
 
 ## Requirements
 
-- Java 21 JDK
+- Java 21
 - Node.js 22.12+ and npm
-- MongoDB Atlas account (or a local MongoDB instance)
-- Internet access for the first Maven/npm dependency download
+- MongoDB locally for development and integration tests, or MongoDB Atlas
 
-Spring Boot **3.5.7** and Java **21** are pinned in [backend/pom.xml](./backend/pom.xml). The frontend uses React, TypeScript, Vite, React Router, Recharts, and Lucide icons.
+## Run locally
 
-## Project structure
+1. From the repository root, copy and edit the backend environment file:
 
-```text
-frontend/
-  src/components/       Shared modal and toast components
-  src/context/          API-loaded profile state and UI actions
-  src/pages/            Dashboard, habits, tasks, calendar, analytics, settings
-  src/services/         HTTP client, API services, calculations, legacy storage export
-  src/types/            Shared UI data types
-backend/
-  src/main/java/...     Spring controllers, Mongo documents/repositories, streak calculations
-  src/main/resources/   Environment-based Spring configuration
-  src/test/             API health and streak unit tests
-```
+   ```powershell
+   Copy-Item backend/.env.example backend/.env
+   notepad backend/.env
+   ```
 
-## MongoDB Atlas setup
+   Set a unique `JWT_SECRET` (at least 32 bytes) and the first admin username/password. Set `MONGODB_URI` to local MongoDB or Atlas.
+2. Start the API:
 
-1. Create an account at [MongoDB Atlas](https://www.mongodb.com/atlas/database) and create a free/shared cluster.
-2. In **Database Access**, create a database user with a strong password. Do not reuse your Atlas account password.
-3. In **Network Access**, add the public IP address of the machine running the backend. Avoid `0.0.0.0/0` except for short-lived testing; it allows access attempts from anywhere.
-4. In the cluster page, choose **Connect → Drivers**, select Java, and copy the connection string. Replace `<password>` and add the database name, for example `...mongodb.net/disciplineos?retryWrites=true&w=majority`.
-5. URL-encode special characters in the database password. Keep the complete URI private.
-6. Copy `backend/.env.example` to `backend/.env` and set `MONGODB_URI` to the Atlas URI. `.env` is ignored by Git. Alternatively, set `MONGODB_URI` in the shell before running Maven.
-7. No collections need to be created manually. Spring Data creates the `profiles`, `habits`, `habit_logs`, and `tasks` collections and indexes on first use.
+   ```powershell
+   cd backend
+   .\mvnw.cmd spring-boot:run
+   ```
 
-Example MongoDB document shapes (values are illustrative):
+3. In another terminal, start the frontend:
 
-```json
-// profiles
-{ "_id": "ObjectId", "name": "Alex", "theme": "dark", "createdAt": "2026-01-01T10:00:00Z" }
-// habits
-{ "_id": "ObjectId", "profileId": "profile ObjectId", "name": "Read", "category": "EDUCATION", "type": "POSITIVE", "frequency": "WEEKDAYS", "days": [], "active": true }
-// habit_logs
-{ "_id": "ObjectId", "profileId": "profile ObjectId", "habitId": "habit ObjectId", "date": "2026-01-01", "status": "COMPLETED", "note": "" }
-// tasks
-{ "_id": "ObjectId", "profileId": "profile ObjectId", "title": "Plan the week", "priority": "MEDIUM", "status": "PENDING", "dueDate": "2026-01-02" }
-```
+   ```powershell
+   cd frontend
+   npm install
+   npm run dev
+   ```
 
-Habit history is stored separately from habit definitions. A unique compound index prevents duplicate logs for the same profile, habit, and date; other compound indexes support profile/date queries.
+4. Open <http://localhost:5173> and log in with the bootstrap admin credentials. The first account attaches to an existing profile with the same name (case-insensitive), or creates one if no matching profile exists. The admin can create the other accounts in **Settings → Friend accounts**.
 
-## Environment variables
+The admin form can attach a new login to an existing unassigned profile, preserving its habits, logs, and tasks, or create a new profile. Public registration is disabled. Use a distinct username and a temporary password of at least 12 characters for each friend.
 
-Copy templates before editing them:
+## Tests and builds
 
 ```powershell
-Copy-Item backend/.env.example backend/.env
-Copy-Item frontend/.env.example frontend/.env
-```
-
-| Variable | Used by | Purpose | Default |
-|---|---|---|---|
-| `MONGODB_URI` | Backend | Mongo connection string | Local Mongo at `mongodb://localhost:27017/disciplineos` |
-| `SERVER_PORT` | Backend | API port | `8080` |
-| `FRONTEND_ORIGIN` | Backend | Comma-separated allowed browser origins for CORS | `http://localhost:5173,http://127.0.0.1:5173` |
-| `VITE_API_BASE_URL` | Frontend | API base path | `/api` |
-| `API_PROXY_TARGET` | Vite dev server | Backend proxy target | `http://localhost:8080` |
-
-Do not put database credentials or other secrets in `VITE_*` variables. Vite embeds those values in the public browser bundle. The backend reads `backend/.env` through Spring's optional config import; environment variables also take precedence.
-
-## Run the application
-
-Start MongoDB/Atlas connectivity first, then open two PowerShell terminals.
-
-Backend terminal:
-
-```powershell
-cd backend
-Copy-Item .env.example .env   # only once; set MONGODB_URI in this file
-.\mvnw.cmd test
-.\mvnw.cmd spring-boot:run
-```
-
-Frontend terminal:
-
-```powershell
-cd frontend
-npm install
-Copy-Item .env.example .env   # optional; defaults are suitable for local development
-npm run dev
-```
-
-Open <http://localhost:5173>. The frontend calls the API through Vite's `/api` proxy. For a separately hosted frontend, set `VITE_API_BASE_URL` to the API base URL and set backend `FRONTEND_ORIGIN` to the exact frontend origin.
-
-Independent checks:
-
-```powershell
-# frontend
+# Frontend tests and production build
 cd frontend
 npm run test
 npm run build
 
-# backend
-cd backend
+# Backend unit, MongoDB integration, security, and health tests (MongoDB must be running locally)
+cd ..\backend
 .\mvnw.cmd test
 ```
 
-## Test the API
+The Mongo integration tests use the isolated database `disciplineos_integration_test` and drop it after each test. They do not write to the normal `disciplineos` database. The Java version in the project is pinned to 21.
 
-With the backend running, health can be checked without a profile:
+Habit policy: a day counts only when its final log status is `COMPLETED`. `PARTIAL`, `SKIPPED`, `MISSED`, and a missing log on a scheduled day do not count and break a streak. Unscheduled days do not break a streak. An unlogged current day remains in progress. Inactive habits have no scheduled days while inactive; after reactivation, scheduled gaps in that interval break the current streak.
 
-```powershell
-Invoke-RestMethod http://localhost:8080/api/health
-```
+## Authentication and data protection
 
-Create a profile and use its returned `id` for all scoped data routes:
+- Passwords are BCrypt hashes. JWTs expire after `JWT_LIFETIME_HOURS` (12 by default); logout clears the browser token.
+- Every `/api/**` route is protected except `/api/auth/login` and `/api/health`.
+- The backend loads the account from the verified JWT and checks that `/api/profiles/{profileId}` matches the account’s linked profile. Client-supplied profile IDs do not grant access.
+- The Friends endpoints expose usernames and aggregate progress only. They do not return habit notes, task titles/descriptions, password hashes, or JWTs.
+- Chat sender identity comes from the authenticated account. Messages are limited to 1,000 characters and the newest 100 messages are loaded.
+- Admin bootstrap is one-time: it creates the configured admin only when no admin exists. Keep its credentials private and remove the bootstrap variables after first startup if you do not want automatic creation on a fresh database.
 
-```powershell
-$profile = Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/profiles -ContentType 'application/json' -Body '{"name":"Alex","theme":"dark"}'
-$profile.id
-Invoke-RestMethod "http://localhost:8080/api/profiles/$($profile.id)/habits"
-```
+## Environment variables
 
-The API provides profile CRUD; profile-scoped habit and task CRUD; per-habit and date-range habit logs; streak stats; dashboard, calendar, and analytics summaries; and `/api/health`. Invalid references return readable errors and records are queried using both record and profile IDs.
+| Variable | Service | Required/Default | Purpose |
+|---|---|---|---|
+| `MONGODB_URI` | Backend | Local Mongo default | MongoDB connection string; use Atlas for production |
+| `JWT_SECRET` | Backend | Required | HMAC signing secret, at least 32 bytes; use a strong random value in production |
+| `JWT_LIFETIME_HOURS` | Backend | `12` | Token lifetime |
+| `BOOTSTRAP_ADMIN_USERNAME` | Backend | Empty disables bootstrap | Initial administrator username |
+| `BOOTSTRAP_ADMIN_PASSWORD` | Backend | Empty disables bootstrap | Initial admin password, minimum 12 characters |
+| `FRONTEND_ORIGIN` | Backend | Local Vite origins | Comma-separated exact CORS origins |
+| `SERVER_PORT` | Backend | `8080` | API listen port; Render sets this to `$PORT` |
+| `VITE_API_BASE_URL` | Frontend | `/api` | API base URL; set to the HTTPS Render URL plus `/api` in Vercel |
+| `API_PROXY_TARGET` | Frontend dev server | `http://localhost:8080` | Vite development proxy target |
 
-## Existing LocalStorage data
+Do not place MongoDB or JWT secrets in frontend `VITE_*` variables or commit production values. The root and service `.env.example` files contain placeholders only.
 
-The old browser LocalStorage key is not read, overwritten, or deleted by the backend-connected app. Settings includes **Export JSON** to download `disciplineos.local.v1` as a backup. Profile selection is stored locally only as a preference; habits, logs, and tasks are loaded from MongoDB. There is no automatic importer yet; use the exported file as a source when adding legacy records through the API.
+## Existing data migration
 
-## Streak rules
+Existing `profiles`, `habits`, `habit_logs`, and `tasks` collections remain in place. No migration rewrites those documents.
 
-Only `COMPLETED` logs count toward current/longest streaks and successful-day totals. `SKIPPED`, `MISSED`, `PARTIAL`, and missing logs break a streak on a scheduled day. Unscheduled days do not break a streak. An unlogged current day is treated as still in progress for current-streak calculation. Dates use ISO `YYYY-MM-DD` values and Java `LocalDate` to avoid instant/timezone shifts.
+1. Back up the existing MongoDB database before deploying.
+2. Start the backend with `MONGODB_URI` pointing to that same database and set the bootstrap username to match the profile that should become the administrator. The bootstrap creates a user linked to that profile instead of duplicating it.
+3. Log in as the admin. In Settings, attach accounts to each remaining unassigned profile. If profile data is still in the old browser LocalStorage, use Settings → Export JSON as a backup; there is no automatic LocalStorage importer.
+4. Account and chat collections (`users`, `chat_messages`) are added automatically. MongoDB index creation is enabled on startup; existing habit-log uniqueness and date indexes are retained.
 
-## Troubleshooting
+## MongoDB Atlas setup
 
-- **Mongo server selection / timeout:** verify the URI, Atlas cluster status, network access IP allowlist, and database-user credentials. Make sure special password characters are URL-encoded.
-- **Authentication failed:** confirm the database user and password in Atlas Database Access; they are separate from your Atlas login.
-- **Frontend says API unavailable:** start the backend, check `http://localhost:8080/api/health`, and confirm `API_PROXY_TARGET` if using a non-default port.
-- **CORS error:** use the Vite proxy for local development, or set `FRONTEND_ORIGIN` to the frontend's exact scheme/host/port.
-- **Java release 21 not supported:** verify `java -version` and `JAVA_HOME` point to a JDK 21 installation.
+1. Create an Atlas project and cluster. Create a dedicated database user with a strong password and access limited to the `disciplineos` database.
+2. In Atlas Network Access, allow the Render service's outbound IP addresses. If your Render plan does not provide static outbound addresses, use the current Render outbound ranges or explicitly choose an Atlas IP rule that permits the hosted service; avoid broad public access where your plan supports a narrower rule.
+3. Copy the Java driver connection string, select the `disciplineos` database in the URI, and URL-encode special characters in the database password.
+4. Keep the URI in Render's `MONGODB_URI` secret setting. Atlas connections use TLS. No credentials belong in this repository.
 
-## Limitations
+## Deploy on Render and Vercel
 
-There is no authentication/authorization. Profile IDs are a convenience for separating friend-group data, not a security boundary. Anyone able to call this API can read or modify profile data. Do not expose the API publicly or store sensitive information until a proper authentication and authorization system is added.
+### Render backend
+
+1. Push this repository to a private GitHub repository.
+2. In Render, create a **Blueprint** from that repository. Render reads [render.yaml](./render.yaml) and builds the API with [backend/Dockerfile](./backend/Dockerfile) on Java 21.
+3. Set the requested secrets in the Render service: `MONGODB_URI`, `JWT_SECRET`, `FRONTEND_ORIGIN`, `BOOTSTRAP_ADMIN_USERNAME`, and `BOOTSTRAP_ADMIN_PASSWORD`. Generate `JWT_SECRET` with a secure random generator and use a password of at least 12 characters.
+4. Wait for the deploy to finish, then check `https://<render-service>.onrender.com/api/health`. Render terminates HTTPS for the public service.
+
+### Vercel frontend
+
+1. Import the same repository into Vercel and set **Root Directory** to `frontend`.
+2. Set `VITE_API_BASE_URL` to `https://<render-service>.onrender.com/api` in the Vercel project’s production environment variables.
+3. Deploy and copy the Vercel production origin, such as `https://disciplineos.vercel.app`.
+4. Set Render’s `FRONTEND_ORIGIN` to that exact origin (no trailing slash), save, and redeploy the backend. Add any additional approved Vercel origins as comma-separated values.
+5. Open the HTTPS Vercel URL on two independent devices, log in with separate accounts, and verify habit isolation, the Friends page, and chat refresh/persistence.
+
+Vercel's SPA rewrite is configured in [frontend/vercel.json](./frontend/vercel.json). Render and Vercel produce HTTPS URLs by default. Atlas, Render, Vercel, and the deployed multi-device flow still require the owner’s accounts and production credentials; they have not been verified from this workspace.
+
+## API overview
+
+- `POST /api/auth/login`, `GET /api/auth/me`
+- Existing personal APIs under `/api/profiles/{profileId}` (verified ownership enforced)
+- `GET /api/friends`, `GET /api/friends/{userId}`, `GET /api/friends/group-summary`
+- `GET /api/chat/messages?limit=100`, `POST /api/chat/messages`
+- Admin-only `GET /api/admin/profiles`, `POST /api/admin/users`
+- `GET /api/health`

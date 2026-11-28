@@ -12,3 +12,12 @@ build/
 target/
 coverage/
 *.log
+backend/.env
+backend/.env.*
+!backend/.env.example
+backend/target/
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+frontend/node_modules/
+frontend/dist/

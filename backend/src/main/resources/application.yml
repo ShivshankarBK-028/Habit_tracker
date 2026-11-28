@@ -14,3 +14,6 @@ spring:
 app:
   cors:
     allowed-origin: ${FRONTEND_ORIGIN:http://localhost:5173,http://127.0.0.1:5173}
+  jwt:
+    secret: ${JWT_SECRET}
+    lifetime-hours: ${JWT_LIFETIME_HOURS:12}

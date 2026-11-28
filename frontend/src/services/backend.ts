@@ -1,4 +1,5 @@
 import { request } from './api'
+import { localDate } from './metrics'
 import type { Habit, HabitLog, Profile, Task, Subtask, Priority } from '../types/models'
 
 interface ProfileDto { id: string; name: string; theme: string; createdAt: string }
@@ -17,7 +18,7 @@ const toHabit = (h: HabitDto, logs: LogDto[]): Habit => ({
 })
 const targetParts = (value: string) => { const match = value.trim().match(/^([\d.]+)\s*(.*)$/); return match ? { targetValue: Number(match[1]), targetUnit: match[2] || null } : { targetValue: null, targetUnit: value.trim() || null } }
 const toHabitInput = (h: Habit) => ({ name: h.name, description: h.description, category: apiCategory(h.category), type: h.type.toUpperCase(), frequency: h.frequency.toUpperCase(), days: h.days, ...targetParts(h.target), active: h.active !== false, startDate: h.startDate })
-const toTask = (t: TaskDto): Task => ({ id: t.id, title: t.title, description: t.description ?? '', category: uiCategory(t.category), priority: uiCategory(t.priority) as Priority, dueDate: t.dueDate ?? '', estimateMinutes: t.estimateMinutes, completed: t.status === 'COMPLETED', completedAt: t.completedAt?.slice(0, 10) ?? null, createdAt: t.createdAt, subtasks: t.subtasks ?? [] })
+const toTask = (t: TaskDto): Task => ({ id: t.id, title: t.title, description: t.description ?? '', category: uiCategory(t.category), priority: uiCategory(t.priority) as Priority, dueDate: t.dueDate ?? '', estimateMinutes: t.estimateMinutes, completed: t.status === 'COMPLETED', completedAt: t.completedAt ? localDate(new Date(t.completedAt)) : null, createdAt: t.createdAt, subtasks: t.subtasks ?? [] })
 const toTaskInput = (t: Task) => ({ title: t.title, description: t.description, category: apiCategory(t.category), priority: t.priority.toUpperCase(), status: t.completed ? 'COMPLETED' : 'PENDING', dueDate: t.dueDate || null, estimateMinutes: t.estimateMinutes, subtasks: t.subtasks })
 
 export const profileApi = {
@@ -57,4 +58,22 @@ export const dashboardApi = {
   get: (profileId: string) => request<Record<string, unknown>>(`${profilePath(profileId)}/dashboard`),
   calendar: (profileId: string, from: string, to: string) => request<Record<string, unknown>>(`${profilePath(profileId)}/calendar?from=${from}&to=${to}`),
   analytics: (profileId: string, days = 30) => request<Record<string, unknown>>(`${profilePath(profileId)}/analytics?days=${days}`),
+}
+
+export interface FriendSummary { userId: string; username: string; currentStreak: number; longestStreak: number; todayCompletionPercent: number; weeklyConsistencyPercent: number; completedTasksThisWeek: number }
+export interface GroupSummary { memberCount: number; averageWeeklyConsistencyPercent: number; completedTasksThisWeek: number }
+export const friendsApi = {
+  list: () => request<FriendSummary[]>('/friends'),
+  get: (userId: string) => request<FriendSummary>(`/friends/${encodeURIComponent(userId)}`),
+  group: () => request<GroupSummary>('/friends/group-summary'),
+}
+export interface ChatMessage { id: string; username: string; message: string; timestamp: string }
+export const chatApi = {
+  history: () => request<ChatMessage[]>('/chat/messages?limit=100'),
+  send: (message: string) => request<ChatMessage>('/chat/messages', { method: 'POST', body: JSON.stringify({ message }) }),
+}
+export interface AdminProfile { id: string; name: string; theme: string }
+export const adminApi = {
+  profiles: () => request<AdminProfile[]>('/admin/profiles'),
+  createUser: (input: { username: string; password: string; profileId: string; timezone: string }) => request('/admin/users', { method: 'POST', body: JSON.stringify(input) }),
 }

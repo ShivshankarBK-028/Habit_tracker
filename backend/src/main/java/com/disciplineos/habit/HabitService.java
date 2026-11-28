@@ -16,7 +16,7 @@ public class HabitService {
     public HabitDocument save(HabitDocument habit){return habits.save(habit);}
     public void delete(String profileId,String habitId){require(profileId,habitId);logs.deleteByProfileIdAndHabitId(profileId,habitId);habits.deleteById(habitId);}
     public List<HabitLogDocument> logsForHabit(String profileId,String habitId){require(profileId,habitId);return logs.findByProfileIdAndHabitIdOrderByDateAsc(profileId,habitId);}
-    public List<HabitLogDocument> logsForRange(String profileId,LocalDate from,LocalDate to){profiles.require(profileId);if(from.isAfter(to))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"from must be on or before to");return habits.findByProfileId(profileId).stream().flatMap(habit->logs.findByProfileIdAndHabitIdOrderByDateAsc(profileId,habit.id()).stream()).filter(log->!log.date().isBefore(from)&&!log.date().isAfter(to)).sorted(java.util.Comparator.comparing(HabitLogDocument::date)).toList();}
+    public List<HabitLogDocument> logsForRange(String profileId,LocalDate from,LocalDate to){profiles.require(profileId);if(from.isAfter(to))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"from must be on or before to");return logs.findByProfileIdOrderByDateAsc(profileId).stream().filter(log->!log.date().isBefore(from)&&!log.date().isAfter(to)).toList();}
     public HabitLogDocument saveLog(HabitLogDocument log){return logs.save(log);}
     public void deleteLog(String profileId,String habitId,LocalDate date){require(profileId,habitId);logs.findByProfileIdAndHabitIdOrderByDateAsc(profileId,habitId).stream().filter(l->l.date().equals(date)).findFirst().ifPresent(l->logs.deleteById(l.id()));}
 }

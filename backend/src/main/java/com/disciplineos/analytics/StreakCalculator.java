@@ -13,6 +13,11 @@ public final class StreakCalculator {
     public record Result(int currentStreak, int longestStreak, int totalCompletedDays) {}
 
     public static Result calculate(HabitDocument habit, List<HabitLogDocument> logs, LocalDate today) {
+        if (!habit.active()) {
+            var activeHistory = new HabitDocument(habit.id(),habit.profileId(),habit.name(),habit.description(),habit.category(),habit.type(),habit.frequency(),habit.days(),habit.targetValue(),habit.targetUnit(),true,habit.startDate(),habit.createdAt(),habit.updatedAt());
+            var history = calculate(activeHistory,logs,today);
+            return new Result(0,history.longestStreak(),history.totalCompletedDays());
+        }
         Map<LocalDate, String> status = new HashMap<>();
         logs.forEach(log -> status.put(log.date(), log.status()));
         LocalDate start = habit.startDate() == null ? today : habit.startDate();

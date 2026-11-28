@@ -13,7 +13,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+@SpringBootTest(properties="app.jwt.secret=test-secret-with-32-bytes-minimum-for-deterministic-tests")
 @AutoConfigureMockMvc
 class HealthControllerTest {
 
