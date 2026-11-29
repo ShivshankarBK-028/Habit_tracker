@@ -40,6 +40,10 @@ class AuthSecurityIntegrationTest {
         var login=mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(java.util.Map.of("username",user.username(),"password","a-long-test-password"))))
                 .andExpect(status().isOk()).andReturn();
         String token=json.readTree(login.getResponse().getContentAsString()).path("token").asText();
+        mvc.perform(get("/api/profiles").header("Authorization","Bearer "+token))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$[0].id").value(profile.id()));
+        mvc.perform(get("/api/profiles")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/profiles/"+profile.id()+"/habits").header("Authorization","Bearer "+token)).andExpect(status().isOk());
         mvc.perform(get("/api/profiles/"+other.id()+"/habits").header("Authorization","Bearer "+token)).andExpect(status().isForbidden());
         mvc.perform(get("/api/profiles/"+profile.id()+"/habits")).andExpect(status().isUnauthorized());
